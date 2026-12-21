@@ -1,8 +1,9 @@
 # singular-keycloak-database-federation
 
 
-### Compatible with Keycloak 17+ quarkus based.
-**For older versions look at older_versions branch.
+### This branch builds against Keycloak 12.0.3 (WildFly).
+
+The incident patch was also compiled and tested against Keycloak 12.0.2 with Java 11 API targeting. Actual Java 11/WildFly deployment validation is still required. See [the incident analysis](INCIDENT_ANALYSIS.md) for the changes, multi-realm tests, compatibility limitations, DEV validation, and rollback procedure.
 
 
 Keycloak User Storage SPI for Relational Databases (Keycloak User Federation, supports postgresql, mysql, oracle and mysql).
@@ -74,13 +75,9 @@ Example release command:
 
 ## Deployment
 
-    1) Copy every  `.jar` from dist/ folder  to  /providers folder under your keycloak installation root. 
-        - i.e, on a default keycloak setup, copy all  `.jar` files to <keycloak_root_dir>/providers
-    2) run :
-        $ ./bin/kc.sh start-dev
-    OR if you are using a production configuration:
-        $ ./bin/kc.sh build
-        $ ./bin/kc.sh start
+For Keycloak 12/WildFly, use your existing approved EAR deployment process, not the Quarkus `/providers` directory or `kc.sh` commands. Maven builds the provider JAR; the GitHub Actions workflow assembles the EAR separately.
+
+Validate the complete EAR in DEV before replacing a production deployment. In particular, inspect the bundled Hibernate libraries and WildFly classloading against the versions actually deployed. This patch does not change those runtime dependency versions or the EAR layout.
 
 ## For futher information see:
     - https://github.com/keycloak/keycloak/issues/9833

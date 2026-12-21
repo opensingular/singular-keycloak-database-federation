@@ -53,7 +53,18 @@ public class DBUserStorageProvider implements UserStorageProvider,
         }
         return users.stream()
                     .filter(Objects::nonNull)
-                    .map(m -> new UserAdapter(session, realm, model, m, allowDatabaseToOverwriteKeycloak)).collect(Collectors.toList());
+                    .map(m -> toUserModel(realm, m)).collect(Collectors.toList());
+    }
+
+    private UserModel toUserModel(RealmModel realm, Map<String, String> user) {
+        checkTransaction();
+        return user == null ? null : new UserAdapter(session, realm, model, user, allowDatabaseToOverwriteKeycloak);
+    }
+
+    private void checkTransaction() {
+        if (session.getTransactionManager().getRollbackOnly()) {
+            throw new IllegalStateException("Cannot load external users in a rollback-only transaction");
+        }
     }
     
     
@@ -141,20 +152,20 @@ public class DBUserStorageProvider implements UserStorageProvider,
     
     @Override
     public UserModel getUserById(String id, RealmModel realm) {
-        
+        checkTransaction();
         log.infov("lookup user by id: realm={0} userId={1}", realm.getId(), id);
         
         String externalId = StorageId.externalId(id);
         Map<String, String> userData = repository.findUserById(externalId);
-        return userData == null ? null : new UserAdapter(session, realm, model, userData, allowDatabaseToOverwriteKeycloak);
+        return toUserModel(realm, userData);
     }
     
     @Override
     public UserModel getUserByUsername(String username, RealmModel realm) {
-        
+        checkTransaction();
         log.infov("lookup user by username: realm={0} username={1}", realm.getId(), username);
         
-        return repository.findUserByUsername(username).map(u -> new UserAdapter(session, realm, model, u, allowDatabaseToOverwriteKeycloak)).orElse(null);
+        return repository.findUserByUsername(username).map(u -> toUserModel(realm, u)).orElse(null);
     }
     
     @Override
@@ -177,6 +188,11 @@ public class DBUserStorageProvider implements UserStorageProvider,
     public int getUsersCount(RealmModel realm, String search) {
         return repository.getUsersCount(search);
     }
+
+    @Override
+    public int getUsersCount(String search, RealmModel realm) {
+        return getUsersCount(realm, search);
+    }
     
     public int getUsersCount(RealmModel realm, String search, Set<String> groupIds) {
         return repository.getUsersCount(search);
@@ -184,6 +200,11 @@ public class DBUserStorageProvider implements UserStorageProvider,
     
     public int getUsersCount(RealmModel realm, Map<String, String> params) {
         return repository.getUsersCount(null);
+    }
+
+    @Override
+    public int getUsersCount(Map<String, String> params, RealmModel realm) {
+        return repository.getUsersCount(getSearchTerm(params));
     }
     
     public int getUsersCount(RealmModel realm, Map<String, String> params, Set<String> groupIds) {
@@ -223,17 +244,22 @@ public class DBUserStorageProvider implements UserStorageProvider,
     @Override
     public List<UserModel> searchForUser(Map<String, String> params, RealmModel realm) {
         log.infov("search for users with params: realm={0} params={1}", realm.getId(), params);
-        return internalSearchForUser(params.values().stream().findFirst().orElse(null), realm, null);
+        return internalSearchForUser(getSearchTerm(params), realm, null);
     }
     
     private List<UserModel> internalSearchForUser(String search, RealmModel realm, PagingUtil.Pageable pageable) {
+        checkTransaction();
         return toUserModel(realm, repository.findUsers(search, pageable));
     }
     
     @Override
     public List<UserModel> searchForUser(Map<String, String> params, RealmModel realm, int firstResult, int maxResults) {
         log.infov("search for users with params: realm={0} params={1} firstResult={2} maxResults={3}", realm.getId(), params, firstResult, maxResults);
-        return internalSearchForUser(params.values().stream().findFirst().orElse(null), realm, new PagingUtil.Pageable(firstResult, maxResults));
+        return internalSearchForUser(getSearchTerm(params), realm, new PagingUtil.Pageable(firstResult, maxResults));
+    }
+
+    private String getSearchTerm(Map<String, String> params) {
+        return params.values().stream().findFirst().orElse(null);
     }
     
     @Override

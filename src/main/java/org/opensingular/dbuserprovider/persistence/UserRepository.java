@@ -54,20 +54,28 @@ public class UserRepository {
                     }
                 }
             } catch (SQLException e) {
-                log.error(e.getMessage(), e);
+                throw new DBUserStorageException("Could not execute external user query", e);
             }
-            return null;
         }
-        return null;
+        throw new DBUserStorageException("External user data source is unavailable", null);
     }
     
     private List<Map<String, String>> readMap(ResultSet rs) {
+        return readMap(rs, 0);
+    }
+
+    private List<Map<String, String>> readMap(ResultSet rs, int firstResult) {
         try {
             List<Map<String, String>> data         = new ArrayList<>();
             Set<String>               columnsFound = new LinkedHashSet<>();
             for (int i = 1; i <= rs.getMetaData().getColumnCount(); i++) {
                 String columnLabel = rs.getMetaData().getColumnLabel(i);
                 columnsFound.add(columnLabel);
+            }
+            for (int i = 0; i < firstResult; i++) {
+                if (!rs.next()) {
+                    return data;
+                }
             }
             while (rs.next()) {
                 Map<String, String> result = new LinkedHashMap<>();
@@ -134,10 +142,17 @@ public class UserRepository {
     }
     
     public List<Map<String, String>> findUsers(String search, PagingUtil.Pageable pageable) {
-        if (search == null || search.isEmpty()) {
-            return doQuery(queryConfigurations.getListAll(), pageable, this::readMap);
+        if (pageable != null && pageable.getMaxResults() == 0) {
+            return Collections.emptyList();
         }
-        return doQuery(queryConfigurations.getFindBySearchTerm(), pageable, this::readMap, search);
+        boolean unbounded = pageable != null && pageable.getMaxResults() < 0;
+        Pageable sqlPageable = unbounded ? null : pageable;
+        // Hibernate's limit handlers require a positive maximum; unlimited offset-only reads skip JDBC rows.
+        int firstResult = unbounded ? pageable.getFirstResult() : 0;
+        boolean listAll = search == null || search.isEmpty();
+        String query = listAll ? queryConfigurations.getListAll() : queryConfigurations.getFindBySearchTerm();
+        Object[] parameters = listAll ? new Object[0] : new Object[] { search };
+        return doQuery(query, sqlPageable, rs -> readMap(rs, firstResult), parameters);
     }
     
     public boolean validateCredentials(String username, String password) {

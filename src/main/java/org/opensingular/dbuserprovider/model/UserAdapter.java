@@ -1,6 +1,5 @@
 package org.opensingular.dbuserprovider.model;
 
-import lombok.extern.jbosslog.JBossLog;
 import org.apache.commons.lang3.StringUtils;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.models.KeycloakSession;
@@ -20,7 +19,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-@JBossLog
 public class UserAdapter extends AbstractUserAdapterFederatedStorage {
 
     private final String keycloakId;
@@ -30,21 +28,20 @@ public class UserAdapter extends AbstractUserAdapterFederatedStorage {
         super(session, realm, model);
         this.keycloakId = StorageId.keycloakId(model, data.get("id"));
         this.username = data.get("username");
-        try {
-          Map<String, List<String>> currentAttributes = new HashMap<>(super.getAttributes());
-          data.entrySet().stream()
-              .sorted(Comparator.comparing(Entry::getKey))
-              .forEach(e -> synchronizeAttribute(currentAttributes, e, allowDatabaseToOverwriteKeycloak));
-        } catch(Exception e) {
-          log.errorv(e, "UserAdapter constructor, username={0}", this.username);
-        }
+        Map<String, List<String>> currentAttributes = new HashMap<>(super.getAttributes());
+        data.entrySet().stream()
+            .sorted(Comparator.comparing(Entry::getKey))
+            .forEach(e -> synchronizeAttribute(currentAttributes, e, allowDatabaseToOverwriteKeycloak));
     }
 
     private void synchronizeAttribute(Map<String, List<String>> currentAttributes, Entry<String, String> entry, boolean allowDatabaseToOverwriteKeycloak) {
         List<String> existingValues = normalizeValues(currentAttributes.get(entry.getKey()));
         List<String> newValues = mergeValues(existingValues, entry.getValue(), allowDatabaseToOverwriteKeycloak);
         if (!existingValues.equals(newValues)) {
-            this.setAttribute(entry.getKey(), newValues);
+            // Keycloak's getAttributes() exposes only the first value of mapped profile attributes.
+            if (!normalizeValues(getAttribute(entry.getKey())).equals(newValues)) {
+                this.setAttribute(entry.getKey(), newValues);
+            }
             currentAttributes.put(entry.getKey(), newValues);
         }
     }

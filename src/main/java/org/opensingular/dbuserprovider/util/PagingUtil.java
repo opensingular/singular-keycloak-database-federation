@@ -22,8 +22,16 @@ public class PagingUtil {
         private final int maxResults;
 
         public Pageable(int firstResult, int maxResults) {
-            this.firstResult = firstResult;
+            this.firstResult = Math.max(0, firstResult);
             this.maxResults = maxResults;
+        }
+
+        public int getFirstResult() {
+            return firstResult;
+        }
+
+        public int getMaxResults() {
+            return maxResults;
         }
     }
 

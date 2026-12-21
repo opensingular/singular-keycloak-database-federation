@@ -78,6 +78,36 @@ public class DBUserStorageProviderFactoryTest {
         Assert.assertEquals(2, factory.closedProviderConfigs.get());
     }
 
+    @Test
+    public void differentRealmComponentsKeepIndependentPoolLifetimes() {
+        TestFactory factory = new TestFactory();
+        ComponentModel firstModel = new ComponentModel();
+        firstModel.setId("provider-a");
+        firstModel.setParentId("realm-a");
+        firstModel.setName("Database users");
+        ComponentModel secondModel = new ComponentModel();
+        secondModel.setId("provider-b");
+        secondModel.setParentId("realm-b");
+        secondModel.setName("Database users");
+        DBUserStorageProvider first = factory.create(null, firstModel);
+        DBUserStorageProvider second = factory.create(null, secondModel);
+        try {
+            Assert.assertEquals(2, factory.configureCalls.get());
+            factory.validateConfiguration(null, null, firstModel);
+            Assert.assertEquals(0, factory.closedProviderConfigs.get());
+            first.close();
+            Assert.assertEquals(1, factory.closedProviderConfigs.get());
+            factory.close();
+            Assert.assertEquals(2, factory.closedProviderConfigs.get());
+            second.close();
+            Assert.assertEquals(3, factory.closedProviderConfigs.get());
+        } finally {
+            first.close();
+            second.close();
+            factory.close();
+        }
+    }
+
     private static final class TestFactory extends DBUserStorageProviderFactory {
         private final AtomicInteger configureCalls = new AtomicInteger();
         private final AtomicInteger closedProviderConfigs = new AtomicInteger();
